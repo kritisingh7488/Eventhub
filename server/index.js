@@ -31,6 +31,7 @@ app.use(session({
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/events', require('./routes/eventRoutes'));
 app.use('/api/rsvp', require('./routes/rsvpRoutes'));
+app.use('/api/contact', require('./routes/contactRoutes'));
 
 app.get('/', (req, res) => {
     res.send('API is running...');

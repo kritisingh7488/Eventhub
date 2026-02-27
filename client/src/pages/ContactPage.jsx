@@ -1,6 +1,60 @@
-import { Mail, Phone, MapPin, Send } from 'lucide-react';
+import { useState } from 'react';
+import { Mail, Phone, MapPin, Send, Check, AlertCircle } from 'lucide-react';
+import axios from 'axios';
 
 const ContactPage = () => {
+    const [formData, setFormData] = useState({
+        firstName: '',
+        lastName: '',
+        email: '',
+        message: ''
+    });
+
+    const [loading, setLoading] = useState(false);
+    const [success, setSuccess] = useState(false);
+    const [error, setError] = useState('');
+
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({
+            ...prev,
+            [name]: value
+        }));
+        // Clear error when user starts typing
+        if (error) setError('');
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+
+        try {
+            const response = await axios.post('http://localhost:5000/api/contact', formData);
+            
+            if (response.data.success) {
+                setSuccess(true);
+                setFormData({
+                    firstName: '',
+                    lastName: '',
+                    email: '',
+                    message: ''
+                });
+                
+                // Hide success message after 5 seconds
+                setTimeout(() => setSuccess(false), 5000);
+            }
+        } catch (err) {
+            if (err.response?.data?.message) {
+                setError(err.response.data.message);
+            } else {
+                setError('Failed to send message. Please try again later.');
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
         <div className="max-w-6xl mx-auto py-8">
             <div className="text-center mb-16 space-y-4">
@@ -53,30 +107,82 @@ const ContactPage = () => {
                 {/* Contact Form */}
                 <div className="md:col-span-2 bg-white dark:bg-dark-800 rounded-2xl shadow-sm border border-gray-100 dark:border-dark-700 p-8 md:p-10">
                     <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Send us a Message</h2>
-                    <form className="space-y-6" onSubmit={e => e.preventDefault()}>
+
+                    {success && (
+                        <div className="mb-6 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-3">
+                            <Check className="w-5 h-5 text-green-600 dark:text-green-400" />
+                            <p className="text-green-800 dark:text-green-300">Message sent successfully! We'll get back to you soon.</p>
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-3">
+                            <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                            <p className="text-red-800 dark:text-red-300">{error}</p>
+                        </div>
+                    )}
+
+                    <form className="space-y-6" onSubmit={handleSubmit}>
                         <div className="grid md:grid-cols-2 gap-6">
                             <div className="space-y-2">
-                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">First Name</label>
-                                <input type="text" className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" placeholder="Enter your first name" />
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">First Name *</label>
+                                <input 
+                                    type="text" 
+                                    name="firstName"
+                                    value={formData.firstName}
+                                    onChange={handleChange}
+                                    className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" 
+                                    placeholder="Enter your first name"
+                                    required
+                                />
                             </div>
                             <div className="space-y-2">
-                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Last Name</label>
-                                <input type="text" className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" placeholder="Enter your last name" />
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Last Name *</label>
+                                <input 
+                                    type="text" 
+                                    name="lastName"
+                                    value={formData.lastName}
+                                    onChange={handleChange}
+                                    className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" 
+                                    placeholder="Enter your last name"
+                                    required
+                                />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Email Address</label>
-                            <input type="email" className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" placeholder="Enter your email" />
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Email Address *</label>
+                            <input 
+                                type="email" 
+                                name="email"
+                                value={formData.email}
+                                onChange={handleChange}
+                                className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" 
+                                placeholder="Enter your email"
+                                required
+                            />
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Message</label>
-                            <textarea rows="5" className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" placeholder="Enter your message"></textarea>
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Message *</label>
+                            <textarea 
+                                rows="5" 
+                                name="message"
+                                value={formData.message}
+                                onChange={handleChange}
+                                className="input-field dark:bg-dark-900 dark:border-dark-600 dark:text-white" 
+                                placeholder="Enter your message (minimum 10 characters)"
+                                required
+                            ></textarea>
                         </div>
 
-                        <button className="btn-primary w-full py-3 flex items-center justify-center gap-2">
-                            <Send className="w-5 h-5" /> Send Message
+                        <button 
+                            type="submit"
+                            disabled={loading}
+                            className="btn-primary w-full py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <Send className="w-5 h-5" /> 
+                            {loading ? 'Sending...' : 'Send Message'}
                         </button>
                     </form>
                 </div>

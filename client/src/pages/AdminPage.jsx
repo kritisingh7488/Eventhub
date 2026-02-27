@@ -17,6 +17,7 @@ const AdminPage = () => {
     const [showModal, setShowModal] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [currentEventId, setCurrentEventId] = useState(null);
+    const [eventRSVPCounts, setEventRSVPCounts] = useState({}); // Store RSVP counts for each event
     const [formData, setFormData] = useState({
         title: '',
         description: '',
@@ -35,6 +36,7 @@ const AdminPage = () => {
     const [attendees, setAttendees] = useState([]);
     const [attendeesLoading, setAttendeesLoading] = useState(false);
     const [selectedEventTitle, setSelectedEventTitle] = useState('');
+    const [attendeeFilter, setAttendeeFilter] = useState('all'); // 'all', 'going', 'maybe', 'not_going'
 
     useEffect(() => {
         if (!user || !user.isAdmin) {
@@ -54,6 +56,23 @@ const AdminPage = () => {
         try {
             const { data } = await api.get('/events');
             setEvents(data);
+            
+            // Fetch RSVP counts for each event
+            const counts = {};
+            await Promise.all(data.map(async (event) => {
+                try {
+                    const { data: rsvps } = await api.get(`/rsvp/event/${event._id}`);
+                    counts[event._id] = {
+                        going: rsvps.filter(r => r.status === 'going').length,
+                        maybe: rsvps.filter(r => r.status === 'maybe').length,
+                        not_going: rsvps.filter(r => r.status === 'not_going').length,
+                        total: rsvps.length
+                    };
+                } catch (error) {
+                    counts[event._id] = { going: 0, maybe: 0, not_going: 0, total: 0 };
+                }
+            }));
+            setEventRSVPCounts(counts);
         } catch (error) {
             console.error('Failed to fetch events', error);
         } finally {
@@ -80,6 +99,10 @@ const AdminPage = () => {
             try {
                 await api.delete(`/events/${id}`);
                 setEvents(events.filter(event => event._id !== id));
+                // Remove RSVP counts for deleted event
+                const newCounts = { ...eventRSVPCounts };
+                delete newCounts[id];
+                setEventRSVPCounts(newCounts);
             } catch (error) {
                 alert('Failed to delete event');
             }
@@ -115,6 +138,11 @@ const AdminPage = () => {
             } else {
                 const { data } = await api.post('/events', formData);
                 setEvents([...events, data]);
+                // Initialize RSVP counts for new event
+                setEventRSVPCounts({
+                    ...eventRSVPCounts,
+                    [data._id]: { going: 0, maybe: 0, not_going: 0, total: 0 }
+                });
             }
             setShowModal(false);
         } catch (error) {
@@ -126,6 +154,7 @@ const AdminPage = () => {
         setSelectedEventTitle(event.title);
         setShowAttendeesModal(true);
         setAttendeesLoading(true);
+        setAttendeeFilter('all'); // Reset filter when opening modal
         try {
             const { data } = await api.get(`/rsvp/event/${event._id}`);
             setAttendees(data);
@@ -141,6 +170,13 @@ const AdminPage = () => {
         const counts = { going: 0, maybe: 0, not_going: 0 };
         attendees.forEach(a => counts[a.status] = (counts[a.status] || 0) + 1);
         return counts;
+    };
+
+    const getFilteredAttendees = () => {
+        if (attendeeFilter === 'all') {
+            return attendees;
+        }
+        return attendees.filter(a => a.status === attendeeFilter);
     };
 
     // User Handlers
@@ -227,6 +263,7 @@ const AdminPage = () => {
                                 <th className="p-4 font-semibold text-gray-600">Event Name</th>
                                 <th className="p-4 font-semibold text-gray-600">Date & Time</th>
                                 <th className="p-4 font-semibold text-gray-600">Location</th>
+                                <th className="p-4 font-semibold text-gray-600">RSVPs</th>
                                 <th className="p-4 font-semibold text-gray-600">Actions</th>
                             </tr>
                         </thead>
@@ -241,6 +278,23 @@ const AdminPage = () => {
                                         </div>
                                     </td>
                                     <td className="p-4 text-gray-600">{event.location}</td>
+                                    <td className="p-4">
+                                        {eventRSVPCounts[event._id] ? (
+                                            <div className="flex gap-2 items-center">
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                                                    <CheckCircle className="w-3 h-3" /> {eventRSVPCounts[event._id].going}
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
+                                                    <HelpCircle className="w-3 h-3" /> {eventRSVPCounts[event._id].maybe}
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
+                                                    <XCircle className="w-3 h-3" /> {eventRSVPCounts[event._id].not_going}
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <span className="text-gray-400 text-sm">Loading...</span>
+                                        )}
+                                    </td>
                                     <td className="p-4">
                                         <div className="flex gap-2">
                                             <button
@@ -482,24 +536,56 @@ const AdminPage = () => {
                             </div>
                         ) : (
                             <>
-                                <div className="grid grid-cols-3 gap-4 mb-6 flex-shrink-0">
-                                    <div className="bg-green-50 p-3 rounded-lg text-center">
+                                <div className="grid grid-cols-4 gap-4 mb-6 flex-shrink-0">
+                                    <button
+                                        onClick={() => setAttendeeFilter('all')}
+                                        className={`p-3 rounded-lg text-center transition-all ${
+                                            attendeeFilter === 'all' 
+                                            ? 'bg-primary-100 border-2 border-primary-500' 
+                                            : 'bg-gray-50 border-2 border-transparent hover:bg-gray-100'
+                                        }`}
+                                    >
+                                        <div className="text-2xl font-bold text-gray-800">{attendees.length}</div>
+                                        <div className="text-xs font-medium text-gray-600 uppercase">All</div>
+                                    </button>
+                                    <button
+                                        onClick={() => setAttendeeFilter('going')}
+                                        className={`p-3 rounded-lg text-center transition-all ${
+                                            attendeeFilter === 'going' 
+                                            ? 'bg-green-100 border-2 border-green-500' 
+                                            : 'bg-green-50 border-2 border-transparent hover:bg-green-100'
+                                        }`}
+                                    >
                                         <div className="text-2xl font-bold text-green-700">{getStatusCounts().going}</div>
                                         <div className="text-xs font-medium text-green-600 uppercase">Going</div>
-                                    </div>
-                                    <div className="bg-yellow-50 p-3 rounded-lg text-center">
+                                    </button>
+                                    <button
+                                        onClick={() => setAttendeeFilter('maybe')}
+                                        className={`p-3 rounded-lg text-center transition-all ${
+                                            attendeeFilter === 'maybe' 
+                                            ? 'bg-yellow-100 border-2 border-yellow-500' 
+                                            : 'bg-yellow-50 border-2 border-transparent hover:bg-yellow-100'
+                                        }`}
+                                    >
                                         <div className="text-2xl font-bold text-yellow-700">{getStatusCounts().maybe}</div>
                                         <div className="text-xs font-medium text-yellow-600 uppercase">Maybe</div>
-                                    </div>
-                                    <div className="bg-red-50 p-3 rounded-lg text-center">
+                                    </button>
+                                    <button
+                                        onClick={() => setAttendeeFilter('not_going')}
+                                        className={`p-3 rounded-lg text-center transition-all ${
+                                            attendeeFilter === 'not_going' 
+                                            ? 'bg-red-100 border-2 border-red-500' 
+                                            : 'bg-red-50 border-2 border-transparent hover:bg-red-100'
+                                        }`}
+                                    >
                                         <div className="text-2xl font-bold text-red-700">{getStatusCounts().not_going}</div>
                                         <div className="text-xs font-medium text-red-600 uppercase">Not Going</div>
-                                    </div>
+                                    </button>
                                 </div>
 
                                 <div className="overflow-y-auto flex-grow">
                                     <table className="w-full text-left">
-                                        <thead className="bg-gray-50">
+                                        <thead className="bg-gray-50 sticky top-0">
                                             <tr>
                                                 <th className="p-3 text-sm font-semibold text-gray-600">Name</th>
                                                 <th className="p-3 text-sm font-semibold text-gray-600">Email</th>
@@ -507,20 +593,36 @@ const AdminPage = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100">
-                                            {attendees.map(a => (
+                                            {getFilteredAttendees().map(a => (
                                                 <tr key={a._id} className="hover:bg-gray-50/50">
                                                     <td className="p-3 text-gray-900 font-medium">{a.user?.name || 'Unknown'}</td>
                                                     <td className="p-3 text-gray-500 text-sm">{a.user?.email || '-'}</td>
                                                     <td className="p-3">
-                                                        {a.status === 'going' && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">Going</span>}
-                                                        {a.status === 'maybe' && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">Maybe</span>}
-                                                        {a.status === 'not_going' && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">Not Going</span>}
+                                                        {a.status === 'going' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                                                                <CheckCircle className="w-3 h-3" /> Going
+                                                            </span>
+                                                        )}
+                                                        {a.status === 'maybe' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
+                                                                <HelpCircle className="w-3 h-3" /> Maybe
+                                                            </span>
+                                                        )}
+                                                        {a.status === 'not_going' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
+                                                                <XCircle className="w-3 h-3" /> Not Going
+                                                            </span>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
-                                            {attendees.length === 0 && (
+                                            {getFilteredAttendees().length === 0 && (
                                                 <tr>
-                                                    <td colSpan="3" className="p-4 text-center text-gray-500">No RSVPs yet.</td>
+                                                    <td colSpan="3" className="p-4 text-center text-gray-500">
+                                                        {attendeeFilter === 'all' 
+                                                            ? 'No RSVPs yet.' 
+                                                            : `No attendees with "${attendeeFilter.replace('_', ' ')}" status.`}
+                                                    </td>
                                                 </tr>
                                             )}
                                         </tbody>
